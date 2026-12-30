@@ -1,3 +1,4 @@
+import re
 import subprocess
 import sys
 import tempfile
@@ -68,12 +69,25 @@ class HandoffRules(unittest.TestCase):
         text = VERDICT.replace("GREEN", "RED").replace("to: coordinator", "to: researcher")
         self.assertEqual(handoff.problems(text, self.root), ["section 'Fix path' is missing or empty"])
 
+    def test_a_third_claim_after_two_reds_is_refused(self):
+        red = VERDICT.replace("GREEN", "RED").replace("to: coordinator", "to: researcher")
+        for _ in range(2):
+            self.assertEqual(self.send(PACKET), 0)
+            self.assertEqual(self.send(red + "## Fix path\nx\n"), 0)
+        self.assertEqual(self.send(PACKET), 1)
+
     def test_the_committed_example_passes_its_own_rules(self):
         example = REPO / "example"
         messages = sorted((example / "archive").glob("*.md"))
-        self.assertEqual(len(messages), 3)
+        self.assertEqual(len(messages), 5)
         for message in messages:
             self.assertEqual(handoff.problems(message.read_text(), example), [], message.name)
+
+    def test_every_command_in_the_example_still_runs(self):
+        for message in sorted((REPO / "example" / "archive").glob("*.md")):
+            for command in re.findall(r"```\n(.*?)\n```", message.read_text(), re.DOTALL):
+                result = subprocess.run(command, shell=True, cwd=REPO / "example", capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, f"{message.name}: {result.stderr}")
 
     def test_the_example_data_is_reproducible(self):
         committed = (REPO / "example" / "requests.csv").read_bytes()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check, deliver and wait for agent handoff messages. Standard library only."""
+"""Check, deliver, wait for and replay agent handoff messages. Standard library only."""
 
 import argparse
 import re
@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 ROLES = ("coordinator", "researcher", "reviewer")
+MAX_REDS = 2
 PACKET = ("Claim", "Evidence", "How to verify me", "What I did not verify")
 VERDICT = ("My re-derivation", "Where I tried to break it", "What I could not verify")
 
@@ -21,6 +22,11 @@ def parse(text: str) -> tuple[dict, dict]:
         title, _, body = part.partition("\n")
         sections[title.strip()] = body.strip()
     return fields, sections
+
+
+def reds(slug: str, root: Path) -> int:
+    past = (root / "archive").glob(f"*-reviewer-{slug}.md")
+    return sum(parse(p.read_text())[0].get("verdict") == "RED" for p in past)
 
 
 def problems(text: str, root: Path) -> list[str]:
@@ -48,8 +54,11 @@ def problems(text: str, root: Path) -> list[str]:
             found.append(f"a {verdict} verdict goes to the {expected}")
         if not list((root / "archive").glob(f"*-researcher-{slug}.md")):
             found.append(f"no claim packet with id '{slug}' was ever sent")
-    elif to != "reviewer":
-        found.append("a claim packet goes to the reviewer, never straight to the coordinator")
+    else:
+        if to != "reviewer":
+            found.append("a claim packet goes to the reviewer, never straight to the coordinator")
+        if reds(slug, root) >= MAX_REDS:
+            found.append(f"'{slug}' has had {MAX_REDS} RED verdicts, so it goes to the human")
     return found + [f"section '{name}' is missing or empty" for name in needed if not sections.get(name)]
 
 
@@ -86,6 +95,23 @@ def wait(role: str, root: Path, timeout: int) -> int:
         time.sleep(min(5, max(0.1, deadline - time.monotonic())))
 
 
+def log(root: Path) -> int:
+    """Replay a thread, one line per message."""
+    for path in sorted((root / "archive").glob("*.md")):
+        fields, sections = parse(path.read_text())
+        if fields["from"] == "coordinator":
+            kind, gist = "brief", sections.get("Question", "")
+        elif fields["from"] == "researcher":
+            kind, gist = "claim", sections.get("Claim", "")
+        else:
+            kind = fields["verdict"]
+            gist = sections.get("Fix path" if kind == "RED" else "My re-derivation", "")
+        gist = " ".join(gist.split())
+        gist = gist if len(gist) <= 76 else gist[:73].rsplit(" ", 1)[0] + "..."
+        print(f"{path.name[:3]}  {fields['from']:>11} -> {fields['to']:<11}  {kind:<5}  {gist}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -93,6 +119,8 @@ def main() -> int:
         sub = commands.add_parser(name)
         sub.add_argument("file", type=Path)
         sub.add_argument("--root", type=Path, default=Path("."))
+    sub = commands.add_parser("log")
+    sub.add_argument("--root", type=Path, default=Path("."))
     sub = commands.add_parser("wait")
     sub.add_argument("role", choices=ROLES)
     sub.add_argument("--root", type=Path, default=Path("."))
@@ -101,6 +129,8 @@ def main() -> int:
 
     if args.command == "wait":
         return wait(args.role, args.root, args.timeout)
+    if args.command == "log":
+        return log(args.root)
     if args.command == "send":
         return send(args.file, args.root)
     found = problems(args.file.read_text(), args.root)

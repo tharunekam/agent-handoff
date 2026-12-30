@@ -28,7 +28,7 @@ inbox/coordinator/  accepted results
 archive/            every message ever sent, never edited
 ```
 
-Send with `python scripts/handoff.py send <file> --root <dir>`. It refuses malformed messages.
+Send with `python scripts/handoff.py send <file> --root <dir>`. It refuses malformed messages. `python scripts/handoff.py log --root <dir>` replays the thread, one line per message.
 
 ## 1. Brief (coordinator to researcher)
 
@@ -70,7 +70,7 @@ Each attack and what happened.
 ## Review standard
 
 1. Re-derive, never re-read. Confirming a number by reading the output that produced it is transcription.
-2. Attack the denominator first: what got filtered, dropped or timed out before the number was computed?
+2. Attack the denominator first: what got filtered or dropped before the number was computed?
 3. Then ask whether the claim answers the decision in the brief, or only the literal question.
 4. If it cannot be checked without trusting the researcher's files, return RED on procedure.
 5. When unsure, return RED, and always say how to get to GREEN.
@@ -78,13 +78,17 @@ Each attack and what happened.
 ## Coordinator rules
 
 - Act only on GREEN. An unreviewed claim is a draft.
-- A RED goes back with its fix path. Allow two rounds, then take the disagreement to the human.
+- A RED goes back with its fix path. After two REDs on the same question the script refuses a third claim, and the disagreement goes to the human.
 - Escalate only what needs a human: credentials, irreversible actions, a change of goal.
 - Report to the human with the "could not verify" lines attached. Do not smooth them away.
 
 ## Waiting
 
 `python scripts/handoff.py wait <role> --root <dir>` blocks until mail arrives. It exits 0 either way and prints `MAIL` or `TIMEOUT`, so a quiet inbox is never read as a crash.
+
+## Test the reviewer
+
+A reviewer that only ever says GREEN proves nothing. Now and then, send it a claim you know is wrong, written to look competent, and check that it comes back RED.
 
 ## When not to use this
 
