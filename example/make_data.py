@@ -18,6 +18,6 @@ for release, typical, slow_share in (("v1", 420, 0.06), ("v2", 405, 0.19)):
                      "latency_ms": "" if timed_out else round(max(latency, 40))})
 
 with (Path(__file__).parent / "requests.csv").open("w", newline="") as handle:
-    writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+    writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
