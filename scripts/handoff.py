@@ -105,9 +105,13 @@ def log(root: Path) -> int:
             kind, gist = "claim", sections.get("Claim", "")
         else:
             kind = fields["verdict"]
-            gist = sections.get("Fix path" if kind == "RED" else "My re-derivation", "")
+            if kind == "RED":
+                gist = sections.get("Fix path", "")
+            else:  # the reviewer's conclusion: the last line before its first command
+                lines = sections.get("My re-derivation", "").split("```")[0].strip().splitlines()
+                gist = lines[-1] if lines else ""
         gist = " ".join(gist.split())
-        gist = gist if len(gist) <= 76 else gist[:73].rsplit(" ", 1)[0] + "..."
+        gist = gist if len(gist) <= 50 else gist[:47].rsplit(" ", 1)[0] + "..."
         print(f"{path.name[:3]}  {fields['from']:>11} -> {fields['to']:<11}  {kind:<5}  {gist}")
     return 0
 
